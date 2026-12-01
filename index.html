@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>收支記帳台</title>
+<title>小金庫</title>
+<meta name="apple-mobile-web-app-title" content="小金庫">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&family=Noto+Sans+TC:wght@400;500;700&display=swap">
@@ -1044,7 +1045,7 @@ footer{margin-top:26px;border-top:1px solid var(--rule);padding-top:14px;color:v
 <body class="loading">
 <div id="login-overlay" class="login-overlay">
   <div class="login-card">
-    <div class="login-title">🧾 收支記帳台</div>
+    <div class="login-title">🧾 小金庫</div>
     <div class="field"><label>Email</label><input type="email" id="login-email" autocomplete="username"></div>
     <div class="field"><label>密碼</label><input type="password" id="login-password" autocomplete="current-password"></div>
     <div class="login-error" id="login-error"></div>
@@ -1075,7 +1076,7 @@ footer{margin-top:26px;border-top:1px solid var(--rule);padding-top:14px;color:v
     </svg>
     <img class="mark appico" id="mastIco" alt="" hidden>
     <div class="ttl">
-      <h1>收支記帳台</h1>
+      <h1>小金庫</h1>
       <p>每一筆收入、花費、存進投資的錢都記在這裡，按月結算：錢從哪裡來、花到哪裡、存下多少。</p>
     </div>
     <div class="spacer"></div>
@@ -1307,7 +1308,7 @@ footer{margin-top:26px;border-top:1px solid var(--rule);padding-top:14px;color:v
         <div class="gb">
           <div class="icx">
             <img class="icx-big" id="icBig" alt="圖示預覽">
-            <div class="icx-home" aria-hidden="true"><img id="icSmall" alt=""><span>記帳台</span></div>
+            <div class="icx-home" aria-hidden="true"><img id="icSmall" alt=""><span>小金庫</span></div>
             <div class="icx-cap">左邊是 1024 × 1024 的成品，右邊是放在手機桌面上的樣子。四個角會由手機自動修圓。</div>
           </div>
           <div class="seg sm" role="radiogroup" aria-label="圖案">
@@ -1352,7 +1353,7 @@ footer{margin-top:26px;border-top:1px solid var(--rule);padding-top:14px;color:v
               <li>按「下載圖示」，存到「照片」。</li>
               <li>打開「捷徑」App，按右上角 ＋，加入動作「打開 URL」，貼上下面的連結。</li>
               <li>按最上面的捷徑名稱，選「加入主畫面」。點左邊的小圖示，選「選擇照片」，挑剛剛存的圖。</li>
-              <li>名稱改成「記帳台」，按「加入」。</li>
+              <li>名稱改成「小金庫」，按「加入」。</li>
             </ol>
             <h3>Android</h3>
             <ol>
@@ -5591,7 +5592,7 @@ async function downloadIcon(){
   const cv = icCanvas(1024);
   const blob = await new Promise(r => { try{ cv.toBlob(r, "image/png"); }catch(e){ r(null); } });
   if(!blob){ warn("圖示產生失敗，請再試一次。"); return; }
-  const name = "記帳台圖示.png";
+  const name = "小金庫圖示.png";
   if(DL){
     try{
       const res = await DL.save({ filename: name, data: blob });

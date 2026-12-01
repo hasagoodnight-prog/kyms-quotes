@@ -1,6 +1,6 @@
 {
-  "name": "收支記帳台",
-  "short_name": "記帳台",
+  "name": "小金庫",
+  "short_name": "小金庫",
   "description": "每月收支記帳、固定支出與訂閱追蹤、異常支出警示",
   "start_url": "./index.html",
   "scope": "./",
