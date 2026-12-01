@@ -310,6 +310,10 @@ details.group > summary:focus-visible{outline:2px solid var(--focus);outline-off
 .cday-cats .cc b{font-family:var(--mono);font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
 .cday-cats .cc.food b{color:var(--gold-ink)}
 .cday-cats .cc .of{font-family:var(--mono);font-size:12px;color:var(--ink-3)}
+.cday-cats .cc .left{font-size:12.5px;font-weight:600;color:var(--good);padding:1px 7px;border-radius:99px;background:color-mix(in srgb,var(--good) 12%,transparent);font-variant-numeric:tabular-nums}
+.cday-cats .cc .left.neg{color:var(--bad);background:color-mix(in srgb,var(--bad) 12%,transparent)}
+.cday-cats .cc .mleft{font-size:12px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.cday-cats .cc.food{flex-wrap:wrap}
 .cday-cats .cc.over b,.cday-cats .cc.over .of{color:var(--bad)}
 
 /* 分類統計 */
@@ -4100,7 +4104,14 @@ function renderCalDay(){
     let of = "", over = false;
     if(isFood(c)){
       const cat = catsOf("e").find(x => x.id === c), b = cat && cat.b > 0 ? budOf(cat, mkOf(k)) : 0;
-      if(b){ const per = Math.round(b / dim(mkOf(k))); of = '<span class="of">/ ' + n0(per) + "</span>"; over = v > per; }
+      if(b){
+        const per = Math.round(b / dim(mkOf(k))), left = per - v, mLeft = b - spentOf(c, mkOf(k));
+        over = v > per;
+        /* 這天還可以花多少（超過就顯示超出），以及這個月伙食還剩多少 */
+        of = '<span class="of">/ ' + n0(per) + "</span>" +
+          '<span class="left' + (left < 0 ? " neg" : "") + '">' + (left >= 0 ? "還可以花 " + n0(left) : "超出 " + n0(-left)) + "</span>" +
+          '<span class="mleft">本月還剩 ' + (mLeft < 0 ? "−" : "") + n0(Math.abs(mLeft)) + "</span>";
+      }
     }
     return '<span class="cc' + (isFood(c) ? " food" : "") + (over ? " over" : "") + '">' + esc(catName("e", c)) + "<b>" + n0(v) + "</b>" + of + "</span>";
   });

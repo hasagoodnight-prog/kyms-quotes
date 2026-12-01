@@ -161,3 +161,19 @@ test("即時報價：透過中繼站更新價格、當日漲跌和浮動盈虧",
   expect(await page.evaluate(() => Math.round(window.__t.S.live["00919"].p * 1000 - 19 * 1000))).toBe(4000);
   await expect(page.locator("#hSum")).toContainText("4,000");
 });
+
+test("當天伙食：顯示還可以花多少、超出多少、本月還剩多少", async ({ page }) => {
+  await page.setViewportSize({ width: 1300, height: 1000 });
+  await openApp(page, { state: { settings: { cats: cats({ e: [{ id: "food", n: "伙食", b: 12400 }] }) },
+    months: { "2026-12": { a: E("e", "food", 163, "2026-12-01", "中餐"), b: E("e", "food", 520, "2026-12-02", "聚餐") } }, quotes: null } });
+  const day = async d => {
+    await page.evaluate(d => { const { S, renderAll } = window.__t; S.view = d.slice(0, 7); S.filter.day = d; renderAll(); }, d);
+    return (await page.textContent("#calDay .cday-cats")).replace(/\s+/g, " ");
+  };
+  const d1 = await day("2026-12-01");
+  expect(d1).toContain("還可以花 237");
+  expect(d1).toContain("本月還剩 11,717");
+  const d2 = await day("2026-12-02");
+  expect(d2).toContain("超出 120");
+  await expect(page.locator("#calDay .cday-cats .left.neg")).toBeVisible();
+});
