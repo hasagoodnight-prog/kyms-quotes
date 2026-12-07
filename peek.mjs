@@ -8,7 +8,7 @@ const out = {};
 for (const d of snap.docs) {
   const x = d.data() || {};
   const months = {};
-  for (const mk of Object.keys(x.months || {}).sort().slice(-2)) months[mk] = x.months[mk];
+  for (const mk of Object.keys(x.months || {}).sort()) months[mk] = x.months[mk];
   out[d.id.slice(0, 6)] = { settings: x.settings, months, quotes: x.quotes, plh: x.plh, divs: x.divs };
 }
 const e = new Encrypter(); e.addRecipient("age1ms207uzvnhu6ns42uekt4cdpvd0an4aq62r9etp0zauslycg0e6qk2h563");
