@@ -177,3 +177,14 @@ test("當天伙食：顯示還可以花多少、超出多少、本月還剩多�
   expect(d2).toContain("超出 120");
   await expect(page.locator("#calDay .cday-cats .left.neg")).toBeVisible();
 });
+
+test("隱藏金額時，圈選或全選也看不到、複製不到數字", async ({ page }) => {
+  await openApp(page, { privacy: true, state: { settings: { cats: cats(), hold: [{ sym: "00919", sh: 1000, cost: 20 }] }, months: {},
+    quotes: { px: { "00919": { p: 22.5, d: MK + "-03", src: "auto" } }, at: "" } } });
+  await expect(page.locator("body")).toHaveClass(/priv/);
+  await page.keyboard.press("Control+A");
+  const sel = await page.evaluate(() => window.getSelection().toString());
+  expect(sel).not.toContain("22,500");
+  const us = await page.locator(".pv").first().evaluate(el => getComputedStyle(el).userSelect);
+  expect(us).toBe("none");
+});

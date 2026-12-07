@@ -522,6 +522,8 @@ body.priv .privbtn{--eye:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org
 body.priv .pv{position:relative}
 body.priv .pv > *,body.priv .pv{color:transparent!important}
 body.priv .pv > *{visibility:hidden}
+body.priv .pv,body.priv .pv *{-webkit-user-select:none;user-select:none}
+body.priv .pv::selection,body.priv .pv *::selection{color:transparent;background:transparent}
 body.priv .pv::after{content:"NT$ ••••••";position:absolute;left:0;top:0;color:var(--ink-3);letter-spacing:.08em;white-space:nowrap}
 body.priv .sub.pv::after,body.priv .mile.pv::after,body.priv .hmeta.pv::after{content:"金額已隱藏・點右上角眼睛顯示"}
 body.priv .hpl.pv::after{left:auto;right:0}
