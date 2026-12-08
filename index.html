@@ -339,6 +339,12 @@ details.group > summary:focus-visible{outline:2px solid var(--focus);outline-off
 
 /* 明細 */
 .lsearch{margin-bottom:10px}
+.meals{display:flex;flex-wrap:wrap;gap:6px;margin-top:-2px}
+.meals button{padding:4px 12px;border:1px solid var(--rule);border-radius:99px;background:var(--panel-2);font:inherit;font-size:12.5px;color:var(--ink-2);cursor:pointer;transition:background .15s,color .15s}
+.meals button:hover{background:var(--hover);color:var(--ink)}
+.meals button.on{color:var(--gold-ink);border-color:var(--gold-line);background:var(--gold-soft);font-weight:500}
+.meals button.sug:not(.on){border-style:dashed;border-color:var(--gold-line)}
+.meals button:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
 .fchips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}
 .fchip{display:inline-flex;align-items:center;gap:7px;padding:3px 7px 3px 9px;border:1px solid var(--gold-line);background:var(--gold-soft);color:var(--gold-ink);border-radius:2px;font-size:12.5px;cursor:pointer}
 .fchip::after{content:"×";font-size:15px;line-height:1;color:var(--ink-3)}
@@ -1216,6 +1222,9 @@ footer{margin-top:26px;border-top:1px solid var(--rule);padding-top:14px;color:v
               <div class="lb"><label for="note">備註</label></div>
               <div class="inwrap"><input type="text" class="txt" id="note" maxlength="60" placeholder="午餐、捷運…"></div>
             </div>
+          </div>
+          <div class="meals" id="meals" hidden role="group" aria-label="哪一餐（填進備註）">
+            <button type="button" data-meal="早餐">早餐</button><button type="button" data-meal="中餐">中餐</button><button type="button" data-meal="晚餐">晚餐</button><button type="button" data-meal="宵夜">宵夜</button><button type="button" data-meal="飲料">飲料</button><button type="button" data-meal="點心">點心</button>
           </div>
           <div class="note" id="dateWarn" hidden></div>
           <div class="trade" id="tradeBox" hidden>
@@ -4660,8 +4669,32 @@ function renderChips(){
   $("chips").innerHTML = cats.map(c =>
     '<label><input type="radio" name="cat" value="' + esc(c.id) + '"' + (c.id === S.cat[t] ? " checked" : "") + '><span><i class="ci" aria-hidden="true">' + catIcon(t, c.n) + "</i>" + esc(c.n) + "</span></label>"
   ).join("");
+  syncMeals();
+}
+/* 伙食：早中晚餐快捷鍵，點了直接填進備註（備註開頭的那一餐會被換掉，後面自己打的字保留） */
+const MEALS = ["早餐", "中餐", "晚餐", "宵夜", "飲料", "點心"];
+const mealOf = n => MEALS.find(m => String(n || "").startsWith(m)) || "";
+function mealSug(){ const h = new Date().getHours() + new Date().getMinutes() / 60; return h < 4 ? "宵夜" : h < 10.5 ? "早餐" : h < 15 ? "中餐" : h < 21 ? "晚餐" : "宵夜"; }
+function syncMeals(){
+  const ce = document.querySelector("input[name=cat]:checked"), c = ce ? ce.value : S.cat[S.type];
+  const on = S.type === "e" && !!c && (c === "food" || catName("e", c) === "伙食");
+  $("meals").hidden = !on;
+  if(!on) return;
+  const cur = mealOf($("note").value), sug = $("date").value === today() ? mealSug() : "";
+  $("meals").querySelectorAll("[data-meal]").forEach(b => {
+    const m = b.dataset.meal;
+    b.classList.toggle("on", m === cur);
+    b.classList.toggle("sug", m === sug);
+    b.setAttribute("aria-pressed", m === cur);
+  });
+}
+function pickMeal(m){
+  const n = $("note").value, cur = mealOf(n), rest = n.slice(cur.length).replace(/^[\s・,，、]+/, "");
+  $("note").value = (cur === m ? rest : m + (rest ? " " + rest : "")).slice(0, 60);
+  syncMeals();
 }
 function syncRb(){
+  syncMeals();
   const on = S.type === "e";
   $("rbBox").hidden = !on;
   if(!on){ $("rb").checked = false; $("rbDone").checked = false; }
@@ -5100,11 +5133,12 @@ function bind(){
   $("entry").addEventListener("change", ev => {
     const el = ev.target;
     if(el.name === "type"){ S.type = el.value; renderChips(); syncTrade(); autoCatFromNote(); }
-    else if(el.name === "cat"){ S.cat[S.type] = el.value; S.catManual = true; $("autoCat").textContent = ""; }
-    else if(el.id === "date") renderDateWarn();
+    else if(el.name === "cat"){ S.cat[S.type] = el.value; S.catManual = true; $("autoCat").textContent = ""; syncMeals(); }
+    else if(el.id === "date"){ renderDateWarn(); syncMeals(); }
   });
   $("date").addEventListener("input", renderDateWarn);
-  $("note").addEventListener("input", autoCatFromNote);
+  $("note").addEventListener("input", () => { autoCatFromNote(); syncMeals(); });
+  $("meals").addEventListener("click", ev => { const b = ev.target.closest("[data-meal]"); if(b) pickMeal(b.dataset.meal); });
   $("amt").addEventListener("input", () => { updAmtHint(); syncTrade(); });
   $("tSh").addEventListener("input", syncTrade);
   $("amt").addEventListener("blur", () => {

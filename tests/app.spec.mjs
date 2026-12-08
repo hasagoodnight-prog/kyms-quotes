@@ -207,3 +207,19 @@ test("代墊／報銷：現金先扣、不算支出和預算；收回後現金�
   await expect(page.locator("#rbPanel")).toBeHidden();
   await expect.poll(() => page.evaluate(mk => (Object.values(window.__server.months[mk]).find(e => e.rb) || {}).rbd || "", MK)).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 });
+
+test("伙食：早中晚餐快捷鍵填進備註，換分類就收起來", async ({ page }) => {
+  await page.setViewportSize({ width: 1300, height: 1000 });
+  await openApp(page, { state: { settings: { cats: cats() }, months: {}, quotes: null } });
+  await expect(page.locator("#meals")).toBeVisible();
+  await page.click('#meals [data-meal="晚餐"]');
+  await expect(page.locator("#note")).toHaveValue("晚餐");
+  await page.fill("#note", "晚餐 拉麵");
+  await page.click('#meals [data-meal="中餐"]');
+  await expect(page.locator("#note")).toHaveValue("中餐 拉麵");
+  await expect(page.locator('#meals [data-meal="中餐"]')).toHaveClass(/on/);
+  await page.click('#meals [data-meal="中餐"]');
+  await expect(page.locator("#note")).toHaveValue("拉麵");
+  await page.click('#chips label:has-text("交通")');
+  await expect(page.locator("#meals")).toBeHidden();
+});
