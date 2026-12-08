@@ -223,3 +223,13 @@ test("伙食：早中晚餐快捷鍵填進備註，換分類就收起來", async
   await page.click('#chips label:has-text("交通")');
   await expect(page.locator("#meals")).toBeHidden();
 });
+
+test("同一天的明細：同分類排在一起，伙食第一", async ({ page }) => {
+  await page.setViewportSize({ width: 1300, height: 1000 });
+  const d = "2026-12-07", e = (c, a, n, ts) => ({ ...E("e", c, a, d, n), ts });
+  await openApp(page, { state: { settings: { cats: cats() }, months: { "2026-12": {
+    a: e("food", 200, "中餐", 1), b: e("rent", 5500, "房租", 2), c: e("food", 71, "飲料", 3), d: e("daily", 146, "水壺", 4), f: e("food", 155, "晚餐", 5) } }, quotes: null } });
+  await page.evaluate(d => { const { S, renderAll } = window.__t; S.view = d.slice(0, 7); S.filter.day = d; renderAll(); }, d);
+  const notes = await page.locator("#calDay .enote").allTextContents();
+  expect(notes.map(t => t.trim())).toEqual(["中餐", "飲料", "晚餐", "房租", "水壺"]);
+});

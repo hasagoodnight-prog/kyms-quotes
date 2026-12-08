@@ -4153,10 +4153,18 @@ function renderCal(r){
 
 /* 月曆下方：選到的那一天有哪些紀錄，點一筆就能改 */
 let CDK = null;
+/* 同一天的紀錄：支出→收入→存入；同類放在一起（伙食第一，其餘照當天金額大到小），同一類裡照記帳先後 */
+function sortDay(L){
+  const tot = {}, key = e => e.t + ":" + e.c, TO = { e: 0, i: 1, s: 2 };
+  L.forEach(e => { tot[key(e)] = (tot[key(e)] || 0) + e.a; });
+  const food = e => e.t === "e" && (e.c === "food" || catName("e", e.c) === "伙食") ? 0 : 1;
+  return L.slice().sort((a, b) => (TO[a.t] - TO[b.t]) || (food(a) - food(b)) || (tot[key(b)] - tot[key(a)]) ||
+    (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0) || ((a.ts || 0) - (b.ts || 0)));
+}
 function renderCalDay(){
   const box = $("calDay"), k = S.filter.day;
   if(!S.ready || !k){ box.hidden = true; box.innerHTML = ""; CDK = null; return; }
-  const L = entriesOf(mkOf(k)).filter(e => e.d === k).sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  const L = sortDay(entriesOf(mkOf(k)).filter(e => e.d === k));
   let se = 0, si = 0, ss = 0;
   L.forEach(e => { if(isRb(e)) return; if(e.t === "e") se += e.a; else if(e.t === "i") si += e.a; else ss += e.a; });
   const ed = S.editing;
@@ -4355,6 +4363,7 @@ function renderList(r){
     g.items.push(e);
     if(isRb(e)) return; if(e.t === "e") g.e += e.a; else if(e.t === "i") g.i += e.a;
   });
+  groups.forEach(g => { g.items = sortDay(g.items); });
   /* 每 7 天（有紀錄的日子）一頁 */
   const PER = 7, pages = Math.max(1, Math.ceil(groups.length / PER));
   const pkey = S.view + "|" + f.day + "|" + f.cat + "|" + f.q;
