@@ -188,3 +188,22 @@ test("隱藏金額時，圈選或全選也看不到、複製不到數字", async
   const us = await page.locator(".pv").first().evaluate(el => getComputedStyle(el).userSelect);
   expect(us).toBe("none");
 });
+
+test("代墊／報銷：現金先扣、不算支出和預算；收回後現金加回來、不算收入", async ({ page }) => {
+  await page.setViewportSize({ width: 1300, height: 1000 });
+  await openApp(page, { state: { settings: { cats: cats(), base: 10000 }, months: { [MK]: { a: E("e", "food", 100, D(MK)) } }, quotes: null } });
+  await page.fill("#amt", "610");
+  await page.fill("#note", "代墊朋友電影");
+  await page.check("#rb");
+  await page.click("#submit");
+  const st = () => page.evaluate(mk => { const { summarize, assetThrough, spentOf } = window.__t; const r = summarize(mk);
+    return { exp: r.exp, inc: r.inc, rb: r.rb, rbIn: r.rbIn, food: spentOf("food", mk), cash: assetThrough(mk).tot }; }, MK);
+  await expect.poll(async () => (await st()).rb).toBe(610);
+  expect(await st()).toEqual({ exp: 100, inc: 0, rb: 610, rbIn: 0, food: 100, cash: 10000 - 100 - 610 });
+  await expect(page.locator("#rbPanel")).toBeVisible();
+  await expect(page.locator("#rbList")).toContainText("610");
+  await page.click("#rbList [data-rbdone]");
+  expect(await st()).toEqual({ exp: 100, inc: 0, rb: 610, rbIn: 610, food: 100, cash: 10000 - 100 });
+  await expect(page.locator("#rbPanel")).toBeHidden();
+  await expect.poll(() => page.evaluate(mk => (Object.values(window.__server.months[mk]).find(e => e.rb) || {}).rbd || "", MK)).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+});

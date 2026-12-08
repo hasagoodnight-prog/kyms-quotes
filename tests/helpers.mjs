@@ -23,7 +23,7 @@ export async function openApp(page, { state, privacy = false, errors } = {}) {
     if (f === "index.html") {
       let s = readFileSync(p, "utf8");
       const i = s.lastIndexOf("})();");
-      s = s.slice(0, i) + "window.__t={S,saveLocal,renderAll};\n" + s.slice(i);
+      s = s.slice(0, i) + "window.__t={S,saveLocal,renderAll,summarize,assetThrough,spentOf};\n" + s.slice(i);
       return r.fulfill({ contentType: "text/html", body: s });
     }
     return r.fulfill({ body: readFileSync(p) });

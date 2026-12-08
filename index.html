@@ -380,6 +380,16 @@ details.group > summary:focus-visible{outline:2px solid var(--focus);outline-off
 .enote.none{color:var(--ink-3)}
 .enote .tag{font-size:10.5px;color:var(--ink-3);border:1px solid var(--rule);border-radius:2px;padding:0 4px;margin-left:7px;vertical-align:1px}
 .enote .tag.warn{color:var(--bad);border-color:var(--bad)}
+.enote .tag.rb{color:var(--gold-ink);border-color:var(--gold-line)}
+.enote .tag.rb.ok{color:var(--good);border-color:var(--good)}
+.rbrow{display:grid;grid-template-columns:auto 1fr auto auto;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--rule-soft);font-size:13px}
+.rbrow:first-of-type{border-top:0}
+.rbrow .d{font-family:var(--mono);color:var(--ink-3);font-size:12px}
+.rbrow .n{color:var(--ink-2);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rbrow .a{font-family:var(--mono);font-weight:600;color:var(--ink)}
+.rbrow .btn{padding:3px 10px;font-size:12px}
+.rbsum{font-size:12.5px;color:var(--ink-2);margin-bottom:6px}
+.rbsum b{font-family:var(--mono);color:var(--ink)}
 .eamt{font-family:var(--mono);font-size:14px;font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
 .eamt.i{color:var(--blue-ink)}
 .eamt.s{color:var(--gold-ink)}
@@ -1218,6 +1228,10 @@ footer{margin-top:26px;border-top:1px solid var(--rule);padding-top:14px;color:v
             <div class="note">填了代號和股數，持股的股數和平均成本會自動更新。上面「金額」請填實際扣款（含手續費），每股成本＝金額 ÷ 股數。不是買股票（例如存定存）就留空。</div>
           </div>
           <label class="check"><input type="checkbox" id="fixed"><span>每月固定（房租、訂閱、薪資這類，下個月可以一鍵套用）</span></label>
+          <div id="rbBox" hidden>
+            <label class="check"><input type="checkbox" id="rb"><span>代墊／報銷（幫朋友或公司先付，之後會拿回來；不算自己的花費、不佔預算）</span></label>
+            <label class="check" id="rbDoneL" hidden><input type="checkbox" id="rbDone"><span>已經收回了</span></label>
+          </div>
           <div class="submitrow"><button type="submit" class="btn primary" id="submit" disabled>記下這筆</button></div>
           <div class="btnrow" id="editBtns" hidden>
             <button type="button" class="btn" id="cancelEdit">取消修改</button>
@@ -1384,6 +1398,11 @@ footer{margin-top:26px;border-top:1px solid var(--rule);padding-top:14px;color:v
           <div class="calsum" id="calSum"></div>
           <div class="cday" id="calDay" hidden aria-live="polite"></div>
         </div>
+      </section>
+
+      <section class="panel" id="rbPanel" data-m="home" hidden>
+        <div class="panel-h"><h2>待收回</h2><span class="en">To collect</span><div class="tools"><span class="note" id="rbNote"></span></div></div>
+        <div class="panel-b"><div id="rbList"></div></div>
       </section>
 
       <section class="panel" id="planPanel" data-m="home">
@@ -2117,7 +2136,8 @@ function cleanEntry(x){
     n: String(x.n == null ? "" : x.n).slice(0, 60), ts: Number(x.ts) || 0,
     f: x.f ? 1 : 0, ch: x.f && x.ch ? String(x.ch).slice(0, 40) : "",
     sym: x.t === "s" && /^[0-9A-Z.]{1,10}$/.test(String(x.sym || "")) ? String(x.sym) : "",
-    sh: x.t === "s" && Number(x.sh) > 0 ? Number(x.sh) : 0
+    sh: x.t === "s" && Number(x.sh) > 0 ? Number(x.sh) : 0,
+    rb: x.t === "e" && x.rb ? 1 : 0, rbd: x.t === "e" && x.rb && DRE.test(String(x.rbd || "")) ? String(x.rbd) : ""
   };
 }
 /* 每月計畫：固定收入、必要固定支出、發薪先存（加總就是每月先存目標）、預備金目標 */
@@ -2200,10 +2220,19 @@ function entriesOf(mk){
 }
 /* 押金：錢離開手上但會退回，不算投資也不算花掉 */
 const isDep = e => e.t === "s" && e.c === "dep";
+/* 代墊／報銷：先幫別人或公司付、之後會拿回來。錢離開手上（現金會少），但不算自己的支出、不佔預算；
+   收回時記下日期（rbd），那天現金加回來，也不算收入 */
+const isRb = e => e.t === "e" && !!e.rb;
+function rbInOf(mk){
+  let t = 0;
+  for(const m in S.months) for(const id in S.months[m]){ const e = S.months[m][id]; if(isRb(e) && e.rbd && mkOf(e.rbd) === mk) t += e.a; }
+  return t;
+}
 function summarize(mk){
   const list = entriesOf(mk);
-  const r = { mk, list, inc: 0, exp: 0, sav: 0, dep: 0, nInc: 0, nExp: 0, nSav: 0, fixE: 0, by: { e: {}, i: {}, s: {} }, byF: {}, days: {} };
+  const r = { mk, list, inc: 0, exp: 0, sav: 0, dep: 0, rb: 0, rbIn: rbInOf(mk), nInc: 0, nExp: 0, nSav: 0, fixE: 0, by: { e: {}, i: {}, s: {} }, byF: {}, days: {} };
   for(const e of list){
+    if(isRb(e)){ r.rb += e.a; continue; }
     if(e.t === "i"){ r.inc += e.a; r.nInc++; }
     else if(isDep(e)) r.dep += e.a;
     else if(e.t === "s"){ r.sav += e.a; r.nSav++; }
@@ -2737,7 +2766,7 @@ function importRows(rows){
       catChanged = true;
     }
     const id = newId();
-    ops.push({ mk: mkOf(r.d), id, e: { d: r.d, t: r.t, c: cat.id, a: Math.round(r.a), n: String(r.n || "").slice(0, 60), ts: Date.now(), f: r.f ? 1 : 0, ch: r.f ? id : "" } });
+    ops.push({ mk: mkOf(r.d), id, e: { d: r.d, t: r.t, c: cat.id, a: Math.round(r.a), n: String(r.n || "").slice(0, 60), ts: Date.now(), f: r.f ? 1 : 0, ch: r.f ? id : "", rb: r.t === "e" && r.rb ? 1 : 0, rbd: r.t === "e" && r.rb ? r.rbd || "" : "" } });
   });
   if(catChanged){ saveSettings(); renderChips(); renderCatEditor(); }
   if(ops.length) putEntries(ops);
@@ -2773,7 +2802,7 @@ function parseImport(text){
   const col = names => head.findIndex(h => names.includes(h));
   const ci = {
     d: col(["日期", "date"]), t: col(["類型", "type"]), c: col(["分類", "category"]),
-    a: col(["金額", "amount"]), n: col(["備註", "note", "memo"]), f: col(["每月固定", "fixed"])
+    a: col(["金額", "amount"]), n: col(["備註", "note", "memo"]), f: col(["每月固定", "fixed"]), rb: col(["代墊", "reimburse"])
   };
   if(ci.d < 0 || ci.a < 0) return { error: "找不到「日期」和「金額」欄位，請用這裡匯出的 CSV 格式。" };
   const out = [];
@@ -2786,7 +2815,7 @@ function parseImport(text){
     if(!d || !isFinite(a) || a === 0){ bad++; continue; }
     const tr = g("t").toLowerCase();
     const t = /收入|^i$|income/.test(tr) ? "i" : /存入|儲蓄|^s$|sav/.test(tr) ? "s" : "e";
-    out.push({ d, t, cn: g("c").slice(0, 12) || "其他", a: Math.round(Math.abs(a)), n: g("n").replace(/^'(?=[=+\-@])/, "").slice(0, 60), f: /^(是|1|true|y|yes|v|✓)$/i.test(g("f")) });
+    out.push({ d, t, cn: g("c").slice(0, 12) || "其他", a: Math.round(Math.abs(a)), n: g("n").replace(/^'(?=[=+\-@])/, "").slice(0, 60), f: /^(是|1|true|y|yes|v|✓)$/i.test(g("f")), rb: /待收回|已收回/.test(g("rb")), rbd: normDate((g("rb").match(/已收回\s*(\S+)/) || [])[1] || "") || "" });
   }
   if(!out.length) return { error: "沒有可以匯入的資料列。" };
   return { rows: out, bad };
@@ -2821,6 +2850,8 @@ function renderAll(){
   renderRO();
   renderFlow();
   renderDivs();
+  renderRbList();
+  syncRb();
   renderHoldChart();
   renderRules(r);
   $("mReview").hidden = !S.ready || S.view >= curMk() || !(S.months[S.view] && Object.keys(S.months[S.view]).length);
@@ -2902,12 +2933,12 @@ function renderReadout(r){
     });
   }
   /* 大數字＝可運用資金（結餘扣掉存入投資）；結餘移到下面當第二層 */
-  const avail = net - r.sav - r.dep;
+  const avail = net - r.sav - r.dep - r.rb + r.rbIn;
   $("oNet").classList.toggle("neg", avail < 0);
   setOdo($("oNet"), avail, dl("oNet"));
   document.querySelector(".tile.lead").classList.toggle("sad", avail < 0);
   $("oNetSub").textContent = !r.list.length ? "這個月還沒有紀錄"
-    : "收入 " + n0(r.inc) + " − 支出 " + n0(r.exp) + " − 存入投資 " + n0(r.sav) + (r.dep ? " − 押金 " + n0(r.dep) : "") + (avail < 0 ? "，存得比賺得多" : "");
+    : "收入 " + n0(r.inc) + " − 支出 " + n0(r.exp) + " − 存入投資 " + n0(r.sav) + (r.dep ? " − 押金 " + n0(r.dep) : "") + (r.rb ? " − 代墊 " + n0(r.rb) : "") + (r.rbIn ? " ＋ 收回代墊 " + n0(r.rbIn) : "") + (avail < 0 ? "，存得比賺得多" : "");
   renderRing(r, dl("oNet"));
   $("oAvail").classList.toggle("neg", net < 0);
   setOdo($("oAvail"), net, dl("oNet"));
@@ -2958,7 +2989,7 @@ function daysTo(ds){
 function spentOf(cid, mk){
   const m = S.months[mk];
   let t = 0;
-  if(m) for(const id in m){ const e = m[id]; if(e.t === "e" && e.c === cid) t += e.a; }
+  if(m) for(const id in m){ const e = m[id]; if(e.t === "e" && !e.rb && e.c === cid) t += e.a; }
   return t;
 }
 function carryOf(c, mk){
@@ -3194,6 +3225,26 @@ function loadLWC(){
   });
   return LWC;
 }
+function renderRbList(){
+  const L = [];
+  if(S.ready) for(const mk in S.months) for(const id in S.months[mk]){ const e = S.months[mk][id]; if(isRb(e) && !e.rbd) L.push(Object.assign({ id, mk }, e)); }
+  $("rbPanel").hidden = !L.length;
+  if(!L.length){ $("rbList").innerHTML = ""; return; }
+  L.sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
+  const tot = L.reduce((t, e) => t + e.a, 0);
+  $("rbNote").textContent = L.length + " 筆";
+  $("rbList").innerHTML = '<div class="rbsum">還沒拿回來的有 <b>' + money(tot) + "</b>。這些錢已經從現金扣掉，但不算你的花費；拿回來時按「收回了」，現金會加回來（不算收入）。</div>" +
+    L.map(e => '<div class="rbrow"><span class="d">' + shortD(e.d) + '</span><span class="n">' + esc(catName("e", e.c)) + (e.n ? "・" + esc(e.n) : "") +
+      '</span><span class="a">' + money(e.a) + '</span><button type="button" class="btn" data-rbdone="' + esc(e.id) + '" data-mk="' + e.mk + '">收回了</button></div>').join("");
+}
+function settleRb(mk, id){
+  const e = S.months[mk] && S.months[mk][id];
+  if(!e || !isRb(e) || e.rbd || S.readonly) return;
+  if(putEntries([{ mk, id, e: Object.assign({}, e, { rbd: today() }) }])){
+    renderAll();
+    toast("收回 " + money(e.a) + "，現金加回來了（不算收入）。");
+  }
+}
 function renderDivs(){
   const el = $("hDiv");
   if(!el) return;
@@ -3369,13 +3420,15 @@ function flowData(mk){
   const r = summarize(mk), nodes = [], links = [], lbl = {}, col = {};
   const cs = getComputedStyle(document.documentElement), v = n => cs.getPropertyValue(n).trim();
   const node = (id, name, color) => { nodes.push({ name: id, itemStyle: { color } }); lbl[id] = name; };
-  const inc = r.inc, out = r.exp + r.sav + r.dep;   // 存入包含押金（by.s 裡也有）
+  const inc = r.inc + r.rbIn, out = r.exp + r.sav + r.dep + r.rb;   // 存入包含押金（by.s 裡也有）
   if(!inc && !out) return null;
   node("IN", "收入", v("--blue"));
   Object.keys(r.by.i).sort((a, b) => r.by.i[b] - r.by.i[a]).forEach(id => { node("i:" + id, catName("i", id), v("--blue-ink")); links.push({ source: "i:" + id, target: "IN", value: r.by.i[id] }); });
+  if(r.rbIn){ node("RBIN", "收回代墊", v("--blue-ink")); links.push({ source: "RBIN", target: "IN", value: r.rbIn }); }
   if(out > inc){ node("DRAW", "動用存款", v("--ink-3")); links.push({ source: "DRAW", target: "IN", value: out - inc }); }
   Object.keys(r.by.e).sort((a, b) => r.by.e[b] - r.by.e[a]).forEach(id => { node("e:" + id, catName("e", id), v("--exp")); links.push({ source: "IN", target: "e:" + id, value: r.by.e[id] }); });
   Object.keys(r.by.s).sort((a, b) => r.by.s[b] - r.by.s[a]).forEach(id => { node("s:" + id, catName("s", id), v("--gold")); links.push({ source: "IN", target: "s:" + id, value: r.by.s[id] }); });
+  if(r.rb){ node("RB", "代墊（會拿回來）", v("--ink-3")); links.push({ source: "IN", target: "RB", value: r.rb }); }
   if(inc > out){ node("LEFT", "結餘", v("--good")); links.push({ source: "IN", target: "LEFT", value: inc - out }); }
   return { nodes, links: links.filter(l => l.value > 0), lbl, inc, exp: r.exp, sav: r.sav + r.dep };
 }
@@ -3528,6 +3581,7 @@ function assetThrough(upto){
     for(const id in m){
       const e = m[id], v = e.t === "i" ? e.a : e.t === "e" ? -e.a : 0;
       net += v;
+      if(isRb(e) && e.rbd && mkOf(e.rbd) <= upto){ net += e.a; if(mkOf(e.rbd) === upto) cur += e.a; }
       if(isDep(e)) dep += e.a;
       else if(e.t === "s") inv += e.a;
       if(mk === upto) cur += v;
@@ -4012,12 +4066,12 @@ function computeAnomalies(mk, list){
   const hist = {};
   for(let k = 1; k <= 6; k++){
     entriesOf(addM(mk, -k)).forEach(e => {
-      if(e.t !== "e" || e.f) return;
+      if(e.t !== "e" || e.f || e.rb) return;
       (hist[e.c] || (hist[e.c] = [])).push(e.a);
     });
   }
   list.forEach(e => {
-    if(e.t !== "e" || e.f) return;
+    if(e.t !== "e" || e.f || e.rb) return;
     const h = hist[e.c];
     if(!h || h.length < 3) return;
     const avg = h.reduce((s, v) => s + v, 0) / h.length;
@@ -4095,11 +4149,11 @@ function renderCalDay(){
   if(!S.ready || !k){ box.hidden = true; box.innerHTML = ""; CDK = null; return; }
   const L = entriesOf(mkOf(k)).filter(e => e.d === k).sort((a, b) => (b.ts || 0) - (a.ts || 0));
   let se = 0, si = 0, ss = 0;
-  L.forEach(e => { if(e.t === "e") se += e.a; else if(e.t === "i") si += e.a; else ss += e.a; });
+  L.forEach(e => { if(isRb(e)) return; if(e.t === "e") se += e.a; else if(e.t === "i") si += e.a; else ss += e.a; });
   const ed = S.editing;
   /* 這天各支出分類小計：伙食排第一，並和「伙食月預算 ÷ 當月天數」的每日額度比較 */
   const byCat = {};
-  L.forEach(e => { if(e.t === "e") byCat[e.c] = (byCat[e.c] || 0) + e.a; });
+  L.forEach(e => { if(e.t === "e" && !e.rb) byCat[e.c] = (byCat[e.c] || 0) + e.a; });
   const isFood = c => c === "food" || catName("e", c) === "伙食";
   const catRows = Object.keys(byCat).sort((a, b) => (isFood(b) - isFood(a)) || byCat[b] - byCat[a]).map(c => {
     const v = byCat[c];
@@ -4123,7 +4177,7 @@ function renderCalDay(){
     '<span class="tools">' + (S.readonly ? "" : '<button type="button" class="btn link" data-cdadd="1">＋ 記在這天</button>') + '<button type="button" class="btn link" data-cdclear="1">收起</button></span></div>' + catLine +
     (L.length ? L.map(e => '<button type="button" class="erow' + (ed && ed.id === e.id ? " editing" : "") + '" data-id="' + esc(e.id) + '" data-mk="' + e.mk + '" aria-label="修改：' + esc(catName(e.t, e.c) + " " + (e.n || "") + " " + signed(e)) + '">' +
         '<span class="badge ' + e.t + '"><i class="ci" aria-hidden="true">' + catIconOf(e.t, e.c) + "</i>" + esc(catName(e.t, e.c)) + "</span>" +
-        '<span class="enote' + (e.n ? "" : " none") + '">' + (e.n ? esc(e.n) : "—") + (e.f ? '<span class="tag">固定</span>' : "") + (ANOM.has(e.id) ? '<span class="tag warn" title="比這個分類過去平均高出許多">異常</span>' : "") + "</span>" +
+        '<span class="enote' + (e.n ? "" : " none") + '">' + (e.n ? esc(e.n) : "—") + (e.f ? '<span class="tag">固定</span>' : "") + (e.rb ? '<span class="tag rb' + (e.rbd ? " ok" : "") + '">' + (e.rbd ? "已收回 " + shortD(e.rbd) : "代墊・待收回") + "</span>" : "") + (ANOM.has(e.id) ? '<span class="tag warn" title="比這個分類過去平均高出許多">異常</span>' : "") + "</span>" +
         '<span class="eamt ' + e.t + '">' + signed(e) + "</span></button>").join("")
       : '<div class="empty">這天沒有紀錄。</div>');
   const fresh = box.hidden || CDK !== k;
@@ -4290,7 +4344,7 @@ function renderList(r){
   shown.forEach(e => {
     if(!g || g.d !== e.d){ g = { d: e.d, items: [], e: 0, i: 0 }; groups.push(g); }
     g.items.push(e);
-    if(e.t === "e") g.e += e.a; else if(e.t === "i") g.i += e.a;
+    if(isRb(e)) return; if(e.t === "e") g.e += e.a; else if(e.t === "i") g.i += e.a;
   });
   /* 每 7 天（有紀錄的日子）一頁 */
   const PER = 7, pages = Math.max(1, Math.ceil(groups.length / PER));
@@ -4321,7 +4375,7 @@ function renderList(r){
         return '<button type="button" class="erow' + (ed && ed.id === e.id ? " editing" : "") + ia.c + '"' + (ia.s ? ' style="' + ia.s + '"' : "") +
           ' data-id="' + esc(e.id) + '" data-mk="' + e.mk + '" aria-label="修改：' + esc(catName(e.t, e.c) + " " + (e.n || "") + " " + signed(e)) + '">' +
           '<span class="badge ' + e.t + '"><i class="ci" aria-hidden="true">' + catIconOf(e.t, e.c) + "</i>" + esc(catName(e.t, e.c)) + "</span>" +
-          '<span class="enote' + (e.n ? "" : " none") + '">' + (e.n ? esc(e.n) : "—") + (e.f ? '<span class="tag">固定</span>' : "") + (ANOM.has(e.id) ? '<span class="tag warn" title="比這個分類過去平均高出許多">異常</span>' : "") + "</span>" +
+          '<span class="enote' + (e.n ? "" : " none") + '">' + (e.n ? esc(e.n) : "—") + (e.f ? '<span class="tag">固定</span>' : "") + (e.rb ? '<span class="tag rb' + (e.rbd ? " ok" : "") + '">' + (e.rbd ? "已收回 " + shortD(e.rbd) : "代墊・待收回") + "</span>" : "") + (ANOM.has(e.id) ? '<span class="tag warn" title="比這個分類過去平均高出許多">異常</span>' : "") + "</span>" +
           '<span class="eamt ' + e.t + '">' + signed(e) + "</span></button>";
       }).join("") + "</div></div></div>";
   }).join("") +
@@ -4332,7 +4386,7 @@ function renderList(r){
     ? '<div class="dall"><button type="button" class="btn link" data-all="1">全部展開</button><button type="button" class="btn link" data-all="0">全部收起</button></div>' : "");
   if(filtered){
     let se = 0, si = 0, ss = 0;
-    L.forEach(e => { if(e.t === "e") se += e.a; else if(e.t === "i") si += e.a; else ss += e.a; });
+    L.forEach(e => { if(isRb(e)) return; if(e.t === "e") se += e.a; else if(e.t === "i") si += e.a; else ss += e.a; });
     const parts = [];
     if(se) parts.push("<span>支出 <b>" + money(se) + "</b></span>");
     if(si) parts.push("<span>收入 <b>" + money(si) + "</b></span>");
@@ -4607,7 +4661,14 @@ function renderChips(){
     '<label><input type="radio" name="cat" value="' + esc(c.id) + '"' + (c.id === S.cat[t] ? " checked" : "") + '><span><i class="ci" aria-hidden="true">' + catIcon(t, c.n) + "</i>" + esc(c.n) + "</span></label>"
   ).join("");
 }
+function syncRb(){
+  const on = S.type === "e";
+  $("rbBox").hidden = !on;
+  if(!on){ $("rb").checked = false; $("rbDone").checked = false; }
+  $("rbDoneL").hidden = !(on && $("rb").checked && S.editing);
+}
 function syncTrade(){
+  syncRb();
   const on = S.type === "s" && !S.editing;
   $("tradeBox").hidden = !on;
   if(!on) return;
@@ -4680,6 +4741,10 @@ function startEdit(mk, id){
   $("date").value = e.d;
   $("note").value = e.n;
   $("fixed").checked = !!e.f;
+  $("rb").checked = !!e.rb;
+  $("rbDone").checked = !!e.rbd;
+  S.editing.rbd = e.rbd || "";
+  syncRb();
   clearTimeout(btnT);
   $("submit").classList.remove("done");
   $("formTitle").textContent = "修改這筆";
@@ -4703,6 +4768,7 @@ function endEdit(silent){
   $("note").value = "";
   S.catManual = false; $("autoCat").textContent = "";
   $("fixed").checked = false;
+  $("rb").checked = false; $("rbDone").checked = false;
   $("date").value = S.filter.day || today();
   disarm();
   updAmtHint();
@@ -4735,6 +4801,7 @@ function onSubmit(ev){
   if(S.editing){
     const old = S.editing, mk = mkOf(d);
     const e = { d, t: S.type, c, a, n, ts: old.ts || Date.now(), f, ch: f ? (old.ch || old.id) : "" };
+    if(e.t === "e" && $("rb").checked){ e.rb = 1; if($("rbDone").checked) e.rbd = old.rbd || today(); }
     const prevE = S.months[old.mk] && S.months[old.mk][old.id];
     if(prevE && prevE.sym && S.type === "s"){ e.sym = prevE.sym; e.sh = prevE.sh; }
     const ops = [];
@@ -4752,6 +4819,7 @@ function onSubmit(ev){
   }
   const id = newId(), mk = mkOf(d);
   const e = { d, t: S.type, c, a, n, ts: Date.now(), f, ch: f ? id : "" };
+  if(e.t === "e" && $("rb").checked) e.rb = 1;
   let tradeMsg = "";
   if(e.t === "s"){
     const sym = $("tSym").value.trim().toUpperCase(), sh = evalAmt($("tSh").value).v;
@@ -4780,6 +4848,7 @@ function onSubmit(ev){
     $("note").value = "";
     S.catManual = false; $("autoCat").textContent = "";
     $("fixed").checked = false;
+    $("rb").checked = false;
     updAmtHint();
     btnFlash(DONE[e.t]);
     tradeMsg = applyTrade(e, 1);
@@ -4842,8 +4911,8 @@ async function exportCSV(scope){
   mks.forEach(mk => entriesOf(mk).forEach(e => all.push(e)));
   if(!all.length){ warn(scope === "month" ? "這個月沒有紀錄可以匯出。" : "還沒有紀錄可以匯出。"); return; }
   all.sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : (a.ts || 0) - (b.ts || 0));
-  const lines = [["日期", "類型", "分類", "金額", "備註", "每月固定"]]
-    .concat(all.map(e => [e.d, TNAME[e.t], catName(e.t, e.c), e.a, e.n, e.f ? "是" : ""]));
+  const lines = [["日期", "類型", "分類", "金額", "備註", "每月固定", "代墊"]]
+    .concat(all.map(e => [e.d, TNAME[e.t], catName(e.t, e.c), e.a, e.n, e.f ? "是" : "", e.rb ? (e.rbd ? "已收回 " + e.rbd : "待收回") : ""]));
   const csv = "\uFEFF" + lines.map(r => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
   const name = scope === "month" ? "記帳-" + S.view + ".csv" : "記帳-全部-" + today() + ".csv";
   if(DL){
@@ -5350,6 +5419,8 @@ function bind(){
   bindRules();
   applyPriv();
   document.addEventListener("click", ev => { if(ev.target.closest && ev.target.closest(".privbtn")) togglePriv(); });
+  $("rbList").addEventListener("click", ev => { const b = ev.target.closest("[data-rbdone]"); if(b) settleRb(b.dataset.mk, b.dataset.rbdone); });
+  $("rb").addEventListener("change", syncRb);
   $("mReview").addEventListener("click", () => openReview(S.view));
   $("rvOk").addEventListener("click", closeReview);
   $("rvX").addEventListener("click", closeReview);
