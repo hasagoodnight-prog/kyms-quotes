@@ -494,6 +494,11 @@ details.group > summary:focus-visible{outline:2px solid var(--focus);outline-off
 .ro label small{font-family:var(--mono);color:var(--ink-3)}
 .ro label small.pos{color:var(--good)}
 .ro label small.neg{color:var(--bad)}
+.lnrow{display:flex;align-items:baseline;gap:8px;padding:6px 0;font-size:13.5px;border-bottom:1px solid var(--rule-soft)}
+.lnrow span{flex:1;min-width:0}
+.lnrow small{font-family:var(--mono);color:var(--ink-3)}
+.lnadd{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:13px}
+.lnadd select{flex:1;min-width:0;padding:5px;border:1px solid var(--rule);border-radius:2px;background:var(--panel-2);color:var(--ink);font:inherit}
 .rbud .ro-c{font-size:11px;color:var(--ink-3);margin-left:4px}
 .flow-chart{height:360px;width:100%}
 @media (max-width:560px){.flow-chart{height:420px}}
@@ -2176,6 +2181,7 @@ function cleanSettings(x){
       seen[k.id] = 1;
       const it = { id: k.id, n: String(k.n || "").slice(0, 12) || "未命名", b: Math.max(0, Math.round(Number(k.b) || 0)), h: k.h ? 1 : 0 };
       if(t === "e" && k.ro && MRE.test(String(k.ros || ""))){ it.ro = 1; it.ros = String(k.ros); }   // 預算滾存：從 ros 那個月開始累計
+      if(t === "e" && typeof k.ln === "string" && /^[a-z0-9]{1,24}$/.test(k.ln) && k.ln !== k.id) it.ln = k.ln;   // 預算互通的另一個分類
       list.push(it);
     });
     if(!list.length){ out.cats[t] = d.cats[t]; return; }
@@ -3007,10 +3013,26 @@ function carryOf(c, mk){
   for(let m = c.ros; m < mk && n < 240; m = addM(m, 1), n++) carry += c.b - spentOf(c.id, m);
   return Math.max(-c.b, carry);
 }
-const budOf = (c, mk) => c && c.b ? c.b + carryOf(c, mk) : 0;
+/* 預算互通：兩個分類綁在一起（ln 互相指向對方），其中一個超支時，自動用另一個沒花完的補上；紀錄的分類不變 */
+const baseBud = (c, mk) => c && c.b ? c.b + carryOf(c, mk) : 0;
+function lnPartner(c){
+  if(!c || !c.ln || c.h || !c.b) return null;
+  const o = catsOf("e").find(k => k.id === c.ln);
+  return o && !o.h && o.b && o.ln === c.id ? o : null;
+}
+function lendOf(c, mk){   // 正數：向對方借進；負數：借給對方
+  const o = lnPartner(c);
+  if(!o) return 0;
+  const bc = baseBud(c, mk), bo = baseBud(o, mk), sc = spentOf(c.id, mk), so = spentOf(o.id, mk);
+  if(sc > bc) return Math.min(sc - bc, Math.max(0, bo - so));
+  if(so > bo) return -Math.min(so - bo, Math.max(0, bc - sc));
+  return 0;
+}
+const budOf = (c, mk) => c && c.b ? baseBud(c, mk) + lendOf(c, mk) : 0;
 function renderRO(){
   const box = $("roBox");
   if(!box) return;
+  if(box.contains(document.activeElement) && document.activeElement.tagName === "SELECT") return;   // 正在選互通分類時不要重畫
   if(S.catEdit !== "e"){ box.innerHTML = ""; return; }
   const cats = catsOf("e").filter(c => !c.h && c.b > 0), cm = curMk();
   box.innerHTML = '<h4>預算滾存</h4><p class="note" style="margin:0 0 4px">勾選的分類，沒花完的錢會留到下個月；超支的部分從下個月扣。</p>' +
@@ -3018,9 +3040,32 @@ function renderRO(){
       const cr = carryOf(c, cm);
       return '<label><input type="checkbox" data-ro="' + esc(c.id) + '"' + (c.ro ? " checked" : "") + (S.readonly ? " disabled" : "") + '><span>' + esc(c.n) + "</span>" +
         (c.ro ? '<small class="' + (cr > 0 ? "pos" : cr < 0 ? "neg" : "") + '">本月可用 ' + n0(c.b + cr) + (cr ? "（" + (cr > 0 ? "+" : "−") + n0(Math.abs(cr)) + "）" : "") + "</small>" : "<small>每月 " + n0(c.b) + "</small>") + "</label>";
-    }).join("") : '<div class="note">先在上面幫支出分類設預算，才能開滾存。</div>');
+    }).join("") : '<div class="note">先在上面幫支出分類設預算，才能開滾存。</div>') + renderLn(cats, cm);
+}
+function renderLn(cats, cm){
+  const pairs = cats.filter(c => lnPartner(c) && c.id < c.ln);
+  const free = cats.filter(c => !lnPartner(c));
+  const opt = free.map(c => '<option value="' + esc(c.id) + '">' + esc(c.n) + "</option>").join("");
+  return '<h4 style="margin-top:14px">預算互通</h4><p class="note" style="margin:0 0 4px">兩個分類綁在一起：其中一個花超過預算時，自動用另一個沒花完的補上；記帳的分類不變。</p>' +
+    pairs.map(c => {
+      const o = lnPartner(c), l = lendOf(c, cm);
+      const st = l > 0 ? "本月 " + c.n + " 向 " + o.n + " 借了 " + n0(l) : l < 0 ? "本月 " + o.n + " 向 " + c.n + " 借了 " + n0(-l) : "本月都沒超過";
+      return '<div class="lnrow"><span>' + esc(c.n) + " ↔ " + esc(o.n) + "</span><small>" + esc(st) + '</small><button type="button" class="btn link" data-lnoff="' + esc(c.id) + '"' + (S.readonly ? " disabled" : "") + ">解除</button></div>";
+    }).join("") +
+    (free.length >= 2 && !S.readonly ? '<div class="lnadd"><select id="lnA" aria-label="互通分類一">' + opt + '</select><span>↔</span><select id="lnB" aria-label="互通分類二">' + opt + '</select><button type="button" class="btn" data-lnadd="1">互通</button></div>' : "");
 }
 function bindRO(){
+  $("roBox").addEventListener("click", ev => {
+    const off = ev.target.closest("[data-lnoff]"), add = ev.target.closest("[data-lnadd]");
+    if(!off && !add) return;
+    const E = catsOf("e");
+    if(off){ const c = E.find(k => k.id === off.dataset.lnoff), o = c && E.find(k => k.id === c.ln); if(c) delete c.ln; if(o) delete o.ln; saveSettings(); renderAll(); return; }
+    const a = E.find(k => k.id === $("lnA").value), b = E.find(k => k.id === $("lnB").value);
+    if(!a || !b || a === b){ warn("請選兩個不同的分類。"); return; }
+    a.ln = b.id; b.ln = a.id;
+    saveSettings(); renderAll();
+    toast(a.n + " 和 " + b.n + " 預算互通了：其中一個超支，會自動用另一個剩下的補。");
+  });
   $("roBox").addEventListener("change", ev => {
     const id = ev.target.getAttribute("data-ro");
     if(!id) return;
@@ -3041,10 +3086,10 @@ function renderRules(r){
     (ok ? '<span class="ok">達標 ✓</span>' : '<span class="note">還差 ' + money(saveGoal() - sav) + "</span>") + "</div>";
   let over = 0;
   h += cats.map(c => {
-    const B = budOf(c, S.view), cr = B - c.b;
+    const B = budOf(c, S.view), ln = lendOf(c, S.view), cr = B - c.b - ln, lo = ln ? lnPartner(c) : null;
     const u = r.by.e[c.id] || 0, pct = B > 0 ? u / B * 100 : (u > 0 ? 101 : 0), cls = pct > 100 ? "over" : pct >= 80 ? "warn" : "";
     if(pct > 100) over++;
-    return '<div class="rbud"><span>' + esc(c.n) + (cr ? '<small class="ro-c">' + (cr > 0 ? "+" : "−") + n0(Math.abs(cr)) + "</small>" : "") + '</span><span class="bar"><i class="' + cls + '" style="width:' + Math.min(100, pct).toFixed(1) + '%"></i></span>' +
+    return '<div class="rbud"><span>' + esc(c.n) + (cr ? '<small class="ro-c">' + (cr > 0 ? "+" : "−") + n0(Math.abs(cr)) + "</small>" : "") + (lo ? '<small class="ro-c" title="預算互通">' + (ln > 0 ? "↤" + esc(lo.n) + " +" : "↦" + esc(lo.n) + " −") + n0(Math.abs(ln)) + "</small>" : "") + '</span><span class="bar"><i class="' + cls + '" style="width:' + Math.min(100, pct).toFixed(1) + '%"></i></span>' +
       '<span class="v' + (pct > 100 ? " over" : "") + '">' + n0(u) + " / " + n0(B) + "</span></div>";
   }).join("");
   if(!cats.length) h += '<div class="note">還沒設預算上限。</div>';

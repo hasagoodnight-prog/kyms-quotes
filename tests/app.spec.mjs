@@ -233,3 +233,21 @@ test("同一天的明細：同分類排在一起，伙食第一", async ({ page 
   const notes = await page.locator("#calDay .enote").allTextContents();
   expect(notes.map(t => t.trim())).toEqual(["中餐", "飲料", "晚餐", "房租", "水壺"]);
 });
+
+test("預算互通：娛樂超支時自動用運動剩下的補，分類不變；可以在設定裡綁定和解除", async ({ page }) => {
+  await page.setViewportSize({ width: 1300, height: 1000 });
+  const c = cats({ e: [{ id: "fun", n: "娛樂", b: 2350 }, { id: "sport", n: "運動", b: 1000 }, { id: "food", n: "伙食", b: 12400 }] });
+  await openApp(page, { state: { settings: { cats: c }, months: { [MK]: { a: E("e", "fun", 2377, D(MK)), b: E("e", "sport", 100, D(MK)) } }, quotes: null } });
+  const bud = () => page.evaluate(mk => { const { budOf, catsOf } = window.__t; const g = id => budOf(catsOf("e").find(k => k.id === id), mk); return [g("fun"), g("sport")]; }, MK);
+  expect(await bud()).toEqual([2350, 1000]);
+  await page.evaluate(() => { const { S, renderAll } = window.__t; S.catEdit = "e"; renderAll(); });
+  await page.evaluate(() => document.getElementById("roBox").closest("details")?.setAttribute("open", ""));
+  await page.selectOption("#lnA", "fun");
+  await page.selectOption("#lnB", "sport");
+  await page.click("[data-lnadd]");
+  expect(await bud()).toEqual([2377, 973]);
+  await expect(page.locator("#roBox .lnrow")).toContainText("娛樂 向 運動 借了 27");
+  await expect.poll(() => page.evaluate(() => window.__server.settings.cats.e.find(k => k.id === "fun").ln)).toBe("sport");
+  await page.click("[data-lnoff]");
+  expect(await bud()).toEqual([2350, 1000]);
+});
